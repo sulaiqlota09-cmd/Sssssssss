@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Spice Square</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+
+<style>
+body{margin:0;font-family:Arial;background:#111;color:#fff}
+header{text-align:center;padding:15px;border-bottom:2px solid orange}
+h1{color:orange;margin:0}
+.container{padding:15px}
+.section{margin-top:25px}
+.item{display:flex;justify-content:space-between;margin:8px 0}
+button{background:orange;border:none;padding:6px 12px;cursor:pointer}
+#cart{background:#222;padding:15px;margin-top:20px}
+.hidden{display:none}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+background:#333;padding:10px 20px;border-radius:20px;display:none}
+.tick{font-size:70px;color:lime;text-align:center}
+input{width:100%;padding:8px;margin:6px 0}
+label{display:block;margin:6px 0}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>SPICE SQUARE</h1>
+<p>Taste That Brings You Back</p>
+<p>📍 Aman Nagar Chowkdi, Char Rasta, Bhuj-Kutch</p>
+<p>📞 87803 43199</p>
+</header>
+
+<div class="container">
+
+<div id="menu"></div>
+
+<div id="cart">
+<h3>Your Order</h3>
+<div id="items"></div>
+<p id="summary"></p>
+
+<input id="custName" placeholder="Your Name">
+<input id="custPhone" placeholder="Your Phone Number">
+
+<button onclick="getLocation()">Allow Location</button>
+
+<div id="payment" class="hidden">
+<h4>Payment Method</h4>
+<label><input type="radio" name="pay" onclick="paymentMode='COD'"> Cash on Delivery</label>
+<label><input type="radio" name="pay" onclick="paymentMode='UPI'"> UPI</label>
+<button onclick="placeOrder()">Place Order</button>
+</div>
+</div>
+
+<div id="done" class="hidden">
+<div class="tick">✔</div>
+<p style="text-align:center">Order Successfully Completed</p>
+</div>
+
+<div class="toast" id="toast"></div>
+
+</div>
+
+<script>
+/* ===== SUPABASE CONFIG ===== */
+const supabase = supabase.createClient(
+  "https://kqprvkxpeuprlcpduzzv.supabase.co",
+  "sb_publishable_XsxvqZs8elwgUxX2u1hPtw_hBW-o2Na"
+);
+
+/* ===== RESTAURANT LOCATION ===== */
+const resLat = 23.2420;
+const resLng = 69.6669;
+
+/* ===== MENU DATA ===== */
+const menuData = {
+"NON-VEG PIZZA":{
+"Chicken Pizza":150,"Chicken Garlic Pizza":200,"Chicken Tandoori Pizza":220,
+"Chicken Makhani Pizza":250,"Chicken Cheese Blast Pizza":260,"Chicken Burger Pizza":270},
+"VEG PIZZA":{
+"Margherita Pizza":90,"Italian Pizza":120,"Garlic Pizza":130,
+"Paneer Tikka Pizza":160,"Paneer Punjabi Pizza":180},
+"BURGER":{
+"Chicken Burger":120,"Chicken Tandoori Burger":140,"Chicken Makhani Burger":150,
+"Tandoori Burger":90,"Veg Burger":80},
+"HOTDOG":{"Veg Hotdog":100,"Non-Veg Hotdog":150},
+"SANDWICH":{
+"Masala Cheese Sandwich":80,"Veg-Cheese Sandwich":90,
+"Chicken Tandoori Sandwich":160,"Chicken Masala Sandwich":170},
+"OTHERS":{"French Fries":60}
+};
+
+let cart=[],distanceKm=0,total=0,eta=0,lat=0,lng=0,paymentMode="";
+
+/* ===== BUILD MENU ===== */
+function buildMenu(){
+let html="";
+for(let cat in menuData){
+html+=`<div class="section"><h3>${cat}</h3>`;
+for(let item in menuData[cat]){
+html+=`
+<div class="item">
+<span>${item} ₹${menuData[cat][item]}</span>
+<button onclick="addItem('${item}',${menuData[cat][item]})">Add</button>
+</div>`;
+}
+html+="</div>";
+}
+menu.innerHTML=html;
+}
+buildMenu();
+
+/* ===== TOAST ===== */
+function toast(msg){
+let t=document.getElementById("toast");
+t.innerText=msg;
+t.style.display="block";
+setTimeout(()=>t.style.display="none",2000);
+}
+
+/* ===== CART ===== */
+function addItem(n,p){
+let f=cart.find(i=>i.name===n);
+f?f.qty++:cart.push({name:n,price:p,qty:1});
+toast(n+" added to your cart");
+renderCart();
+}
+
+function renderCart(){
+let h="",s=0;
+cart.forEach(i=>{
+s+=i.price*i.qty;
+h+=`${i.name} x${i.qty}<br>`;
+});
+items.innerHTML=h;
+summary.innerHTML="Items Total ₹"+s;
+}
+
+/* ===== LOCATION & PRICE ===== */
+function getLocation(){
+navigator.geolocation.getCurrentPosition(pos=>{
+lat=pos.coords.latitude;
+lng=pos.coords.longitude;
+
+distanceKm=Math.max(1,Math.ceil(calc(lat,lng,resLat,resLng)));
+let delivery=distanceKm*10;
+let itemsTotal=cart.reduce((a,b)=>a+b.price*b.qty,0);
+total=itemsTotal+delivery;
+
+eta=15+(distanceKm-1)*5+(total>800?5:0);
+
+summary.innerHTML+=`
+<br>Distance: ${distanceKm} km
+<br>Delivery Charge: ₹${delivery}
+<br>ETA: ${eta} minutes
+<br><b>Total: ₹${total}</b>`;
+
+payment.classList.remove("hidden");
+},()=>alert("Please turn ON your location to continue"));
+}
+
+function calc(a,b,c,d){
+const R=6371;
+let x=Math.sin((c-a)*Math.PI/360)**2+
+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*
+Math.sin((d-b)*Math.PI/360)**2;
+return R*(2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x)));
+}
+
+/* ===== PLACE ORDER ===== */
+async function placeOrder(){
+if(!paymentMode) return alert("Select payment method");
+
+await supabase.from("orders").insert([{
+name: custName.value,
+phone: custPhone.value,
+items: cart,
+total: total,
+distance: distanceKm,
+eta: eta,
+latitude: lat,
+longitude: lng,
+payment: paymentMode
+}]);
+
+document.getElementById("cart").classList.add("hidden");
+document.getElementById("done").classList.remove("hidden");
+}
+</script>
+
+</body>
+</html>
